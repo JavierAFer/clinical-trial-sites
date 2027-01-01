@@ -1,0 +1,69 @@
+﻿<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ensayos | Historial clínico</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f8;color:#143442;font:16px/1.5 system-ui}main,header{max-width:1060px;margin:auto;padding:24px}header,.row,form{display:flex;align-items:center;justify-content:space-between;gap:12px}header{font-weight:750;font-size:21px}small,a{color:#087569;font-size:14px}section{padding:clamp(22px,5vw,52px);background:#103846;color:white;border-radius:22px}h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.04em;margin:8px 0 20px;line-height:1.13}section small{color:#80e1ca;letter-spacing:2px}form{background:white;border-radius:12px;padding:7px}input,button,textarea{font:inherit;border:0;border-radius:8px;padding:12px;min-width:0}input,textarea{width:100%}button{background:#087567;color:white;cursor:pointer;font-weight:600}button:hover{background:#09564f}button:disabled{opacity:.6}section button{background:#baf1de;color:#143442;padding:6px 12px;font-size:14px}section button:hover{background:white}form button{padding:12px 20px;background:#087567;color:white}form button:hover{background:#09564f}article,dialog{background:white;border:1px solid #dce5e7;padding:22px;border-radius:16px;margin-bottom:12px}article button{background:none;color:#087567;text-align:left;padding:0}article button:hover{background:none;text-decoration:underline}h3{margin:10px 0;font-size:18px}p{color:#526774}dialog{margin:auto;width:min(920px,95vw);max-height:90vh}dialog::backdrop{background:#102e40aa}.row{flex-wrap:wrap}td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left;white-space:pre-line}table{width:100%;font-size:14px}textarea{border:1px solid #abc;margin:12px 0}details{margin:20px 0}summary{cursor:pointer}#grid{overflow:auto}
+</style>
+<header><span>✚ &nbsp;Ensayos</span><small>ClinicalTrials.gov</small></header>
+<main><section><small>REGISTRO DE ESTUDIOS</small><h1>Busca un ensayo clínico</h1>
+<form><input aria-label="Buscar" required placeholder="Enfermedad, tratamiento o código NCT"><button>Buscar</button></form>
+<br><button>Diabetes</button> <button>Melanoma</button> <button>NCT04280705</button></section>
+<p id="info" role="status">Usa términos en inglés para ampliar la búsqueda.</p><div id="list"></div><button hidden id="more">Ver más resultados</button></main>
+<dialog><div class="row"><a target="_blank" rel="noopener">Record History ↗</a><button id="close">Cerrar</button></div><h2></h2>
+<button id="read">Extraer historial en Edge</button> <button hidden id="save">Descargar CSV</button>
+<p id="msg" role="status"></p><details><summary>Importar filas copiadas de Record History</summary>Abre el enlace superior y copia las filas de la tabla sin la cabecera. Si hay varias páginas, pega cada bloque en una línea nueva.<textarea rows="5" aria-label="Filas del historial"></textarea><button id="paste">Mostrar filas</button></details><div id="grid"></div></dialog>
+<script>
+const $=s=>document.querySelector(s),el=(tag,value)=>Object.assign(document.createElement(tag),{textContent:value})
+let query,token,id,data,serial=0
+async function get(url){let r=await fetch(url,{headers:{'X-Local':'1'}}),j=await r.json();if(!r.ok)throw Error(j.error);return j}
+async function search(more=false){
+const n=++serial
+if(!more){query=$('input').value.trim();token='';$('#list').replaceChildren()}
+$('#more').hidden=true
+$('#info').textContent='Buscando…'
+try{
+let j=await get('/search?'+new URLSearchParams({q:query,page:token}))
+if(n!==serial)return
+for(let {protocolSection:p} of j.studies){
+let {nctId,briefTitle}=p.identificationModule,a=el('article',''),b=el('button','Ver historial →')
+b.onclick=()=>openStudy(nctId,briefTitle)
+a.append(el('small',nctId+'   ·   '+p.statusModule.overallStatus.replaceAll('_',' ')),el('h3',briefTitle),el('p',p.sponsorCollaboratorsModule?.leadSponsor?.name||''),b)
+$('#list').append(a)
+}
+token=j.nextPageToken
+$('#more').hidden=!token
+$('#info').textContent=j.totalCount.toLocaleString('es-ES')+(j.totalCount===1?' resultado':' resultados')+' para «'+query+'»'
+}catch(e){if(n===serial)$('#info').textContent=e.message}
+}
+$('form').onsubmit=e=>{e.preventDefault();search()}
+document.querySelectorAll('section > button').forEach(b=>b.onclick=()=>{$('input').value=b.textContent;search()})
+$('#more').onclick=()=>search(true)
+function openStudy(code,title){
+id=code;$('h2').textContent=title;$('a').href='https://clinicaltrials.gov/study/'+id+'?tab=history'
+$('a').textContent=id+' · Record History ↗'
+$('#grid').replaceChildren();$('#save').hidden=true;$('textarea').value='';$('details').open=false
+$('#msg').textContent='Si el sitio solicita verificación, complétala en Edge.'
+$('dialog').showModal()
+}
+$('#close').onclick=()=>$('dialog').close()
+function show(rows,headers=[]){
+if(!rows.length)return
+let width=Math.max(...rows.map(r=>r.length))
+if(headers.length!==width)headers=Array.from({length:width},(_,i)=>'Columna '+(i+1))
+data=[headers,...rows]
+let t=el('table','')
+data.forEach((r,i)=>{let tr=t.insertRow();r.forEach(v=>tr.append(el(i?'td':'th',v)))})
+$('#grid').replaceChildren(t);$('#save').hidden=false;$('#msg').textContent=rows.length+' filas del historial'
+}
+$('#read').onclick=async()=>{
+let code=id
+$('#read').disabled=true;$('#msg').textContent='Leyendo Record History… Mantén Edge abierto hasta que termine la consulta.'
+try{let j=await get('/history?id='+code);if(id===code)show(j.rows,j.headers)}
+catch(e){if(id===code)$('#msg').textContent=e.message}
+finally{$('#read').disabled=false}
+}
+$('#paste').onclick=()=>show($('textarea').value.split(/\r?\n/).filter(Boolean).map(s=>s.split('\t')))
+$('#save').onclick=()=>{
+let csv=data.map((r,i)=>[i?id:'NCT',...r].map(v=>'"'+v.replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(';')).join('\r\n')
+let a=el('a','');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download=id+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+</script></html>
+

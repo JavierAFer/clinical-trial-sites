@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "playwright-core": "^1.66.1"
+  },
+  "private": true,
+  "name": "clinical-trial-sites",
+  "scripts": {
+    "start": "node centros.cjs"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}
